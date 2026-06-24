@@ -1,3 +1,7 @@
+# ----------------------------------------------------------------------------
+# 02_Run_Analyses.R
+# 実行計画マトリクスに基づく全パターンのシミュレーションと結果出力
+# ----------------------------------------------------------------------------
 
 library(ggplot2)
 library(dplyr)
@@ -5,14 +9,14 @@ library(patchwork)
 library(tidyr)
 library(openxlsx)
 
-
-base_path <- "./folder" 
+# --- パス設定 ---
+base_path <- "./260526_BMC_revised_program" # 作業フォルダのパスに変更してください
 source(file.path(base_path, "01_Core_Functions.R"))
-
+# --- フォルダの自動作成 ---
 if(!dir.exists(file.path(base_path, "Output", "Figures"))) dir.create(file.path(base_path, "Output", "Figures"), recursive = TRUE)
 if(!dir.exists(file.path(base_path, "Output", "Tables"))) dir.create(file.path(base_path, "Output", "Tables"), recursive = TRUE)
 
-
+# ★ 修正: analysis_plan に "Sens_ode45" の行を追加しました
 analysis_plan <- data.frame(
   Analysis_ID     = c("Primary", "Sens_MI", "Sens_GLM_0.5", "Sens_GLM_2.0", "Sens_Trt_29", "Sens_Trt_19.5", "Sens_ode45"),
   Data_Target     = c("Normal",  "MI",      "GLM_nu0.5",    "GLM_nu2.0",    "Normal",      "Normal",        "Normal"),
@@ -22,7 +26,7 @@ analysis_plan <- data.frame(
   stringsAsFactors = FALSE
 )
 
-
+# --- データ読み込み ---
 df_gamma <- read.csv(file.path(base_path, "Master_Gamma_Results_GLM.csv"))
 df_ape <- read.csv(file.path(base_path, "Master_APE_Results_GLM.csv"))
 trials <- c("LZAM", "LZAN", "LFAN", "LFBC")
@@ -61,7 +65,7 @@ for (row_idx in 1:nrow(analysis_plan)) {
       bs_score <- baseline_matrix[[tr]][out]
       init_val <- ode_inits_matrix[[tr]][out]
       
-      
+      # ★ 修正: current_plan$Solver_Method を引数として渡す
       res_est <- generate_trajectory(row_data$Gamma, out, bs_score, current_plan$Slowing_Factor, current_plan$Model_Type, init_val, current_plan$Solver_Method)
       res_lci <- generate_trajectory(row_data$Gamma_95CI_L, out, bs_score, current_plan$Slowing_Factor, current_plan$Model_Type, init_val, current_plan$Solver_Method)
       res_uci <- generate_trajectory(row_data$Gamma_95CI_U, out, bs_score, current_plan$Slowing_Factor, current_plan$Model_Type, init_val, current_plan$Solver_Method)
@@ -99,7 +103,7 @@ for (row_idx in 1:nrow(analysis_plan)) {
       delays_10_lci <- calc_cross_delay(10, res_lci)
       delays_10_uci <- calc_cross_delay(10, res_uci)
       
-      
+      # ★ 修正: 信頼区間の区切りを [, ] (半角カンマ＋半角スペース) に変更しました
       t0_str <- sprintf("%.2f [%.2f, %.2f]", res_est$t0, min(res_lci$t0, res_uci$t0), max(res_lci$t0, res_uci$t0))
       format_delay_ci <- function(idx, est, lci, uci) {
         v_est <- est[idx]; v_l <- min(lci[idx], uci[idx]); v_u <- max(lci[idx], uci[idx])
@@ -149,7 +153,7 @@ for (row_idx in 1:nrow(analysis_plan)) {
         scale_linetype_manual(values = c("solid", "dashed", "dotdash", "dotted")) +
         coord_cartesian(xlim = c(0, plot_maxtau)) + theme_classic() + theme(legend.position = "bottom", legend.title = element_blank())
       
-      
+      # ★ 修正: ADAS11 の縦軸の上限を 70 に調整しました
       if (out == "MMSE") p <- p + scale_y_continuous(trans = "reverse", breaks = seq(0,30,5), limits = c(30,0))
       else if (out == "CDR") p <- p + scale_y_continuous(breaks = seq(0,18,3), limits = c(0,18))
       else if (out == "ADAS11") p <- p + scale_y_continuous(breaks = seq(0,70,10), limits = c(0,70))
@@ -170,3 +174,4 @@ for (row_idx in 1:nrow(analysis_plan)) {
     write.xlsx(final_df, file = file.path(base_path, "Output", "Tables", paste0(current_plan$Analysis_ID, "_Results.xlsx")), rowNames = FALSE, overwrite = TRUE)
   }
 }
+cat("\nすべての解析および作図が完了しました．\n")
